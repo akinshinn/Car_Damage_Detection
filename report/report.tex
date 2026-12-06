@@ -422,4 +422,265 @@ $\mathrm{BLEU}=0{,}85$.
 использование площади сегментированных областей
 в качестве признака модели прогнозирования стоимости
 страхового возмещения.
+
+
+\subsection{Порядок оценивания стоимости ремонта в ОСАГО}
+ОСАГО имеет единный порядок характеризации повреждений. 
+Из полного списка в документе, части, которые возможно выделить 
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.2}
+\caption{Классы повреждений в датасетах проекта}
+\label{tab:damage_classes}
+
+\begin{tabular}{|p{0.28\textwidth}|p{0.65\textwidth}|}
+\hline
+\textbf{Повреждение} & \textbf{Датасеты и исходные классы} \\
+\hline
+
+Вмятина &
+VehiDE: \texttt{mop\_lom};
+CarDD: \texttt{dent};
+CPD и \texttt{car dent}: \texttt{Dent} \\
+\hline
+
+Трещина &
+CarDD: \texttt{crack};
+CPD и \texttt{car dent}: \texttt{Cracked} \\
+\hline
+
+Разрыв материала &
+VehiDE: \texttt{rach} \\
+\hline
+
+Царапина, повреждение краски &
+VehiDE: \texttt{tray\_son};
+CarDD: \texttt{scratch};
+CPD и \texttt{car dent}: \texttt{Scratch} \\
+\hline
+
+Отслаивание покрытия &
+CPD и \texttt{car dent}: \texttt{Flaking} \\
+\hline
+
+Скол краски &
+CPD и \texttt{car dent}: \texttt{Paint chip} \\
+\hline
+
+Разбитое стекло &
+VehiDE: \texttt{vo\_kinh};
+CarDD: \texttt{glass shatter} \\
+\hline
+
+Сломанная фара или деталь &
+VehiDE: \texttt{be\_den};
+CarDD: \texttt{lamp broken};
+CPD и \texttt{car dent}: \texttt{Broken part} \\
+\hline
+
+Отверстие, пробоина &
+VehiDE: \texttt{thung} \\
+\hline
+
+Отсутствующая деталь &
+VehiDE: \texttt{mat\_bo\_phan};
+CPD и \texttt{car dent}: \texttt{Missing part} \\
+\hline
+
+Коррозия &
+CPD и \texttt{car dent}: \texttt{Corrosion} \\
+\hline
+\end{tabular}
+
+\par\smallskip
+\footnotesize
+\end{table}
+
+Согласно пункту 3.4 Положения Банка России от 04.03.2021 
+№ 755-П, стоимость восстановительного ремонта транспортного 
+средства определяется следующим образом:
+\begin{equation}
+    C_{\text{рем}} =
+    C_{\text{раб}} + C_{\text{мат}} + C_{\text{зч}},
+\end{equation}
+где $C_{\text{раб}}$~--- стоимость ремонтных работ;
+$C_{\text{мат}}$~--- стоимость расходных материалов;
+$C_{\text{зч}}$~--- стоимость запасных частей.
+
+Стоимость запасных частей с учётом износа определяется 
+по формуле:
+\begin{equation}
+    C_{\text{зч}} =
+    \sum_{j=1}^{m} k_j c_j
+    \left(1 - \frac{I_j}{100}\right),
+\end{equation}
+где $m$~-- количество наименований (групп) запасных частей, 
+подлежащих замене;
+$k_j$~-- количество запасных частей $j$-го наименования (группы);
+$c_j$~-- стоимость одной запасной части $j$-го наименования;
+$I_j$~-- величина износа запасной части $j$-го наименования, 
+выраженная в процентах.
+
+Стоимость ремонтных работ можно представить в виде:
+\begin{equation}
+    C_{\text{раб}} =
+    \sum_{i=1}^{n} t_i p_i,
+\end{equation}
+где $n$~--- количество видов ремонтных работ;
+$t_i$~--- трудоёмкость $i$-го вида ремонтных работ, 
+выраженная в нормо-часах;
+$p_i$~--- стоимость одного нормо-часа $i$-го вида 
+ремонтных работ.
+
+Таким образом, итоговую стоимость восстановительного ремонта 
+можно представить в виде:
+\begin{equation}
+    C_{\text{рем}} =
+    \sum_{i=1}^{n} t_i p_i
+    + C_{\text{мат}}
+    + \sum_{j=1}^{m} k_j c_j
+    \left(1 - \frac{I_j}{100}\right).
+\end{equation}
+
+В предусмотренных законодательством случаях возмещения 
+ущерба в натуральной форме износ заменяемых запасных частей 
+не учитывается, вследствие чего выражение для стоимости 
+восстановительного ремонта принимает вид:
+\begin{equation}
+    C_{\text{рем}} =
+    \sum_{i=1}^{n} t_i p_i
+    + C_{\text{мат}}
+    + \sum_{j=1}^{m} k_j c_j.
+\end{equation}
+
+
+\subsection{КАСКО}
+В силу того, что КАСКО является добровольным 
+видом страхования, то правила самого страхования 
+определяет компания, которая его предоставляет. 
+В данной работе будем рассматривать Сбер-страхование. 
+
+Стоимость ремонта оценивается аналогично ОСАГО:
+
+\begin{equation*}
+    C_{\text{рем}} =
+    C_{\text{зч}} + C_{\text{раб}} + C_{\text{мат}},
+\end{equation*}
+где
+\begin{itemize}
+    \item $C_{\text{зч}}$~-- стоимость запасных частей;
+    \item $C_{\text{раб}}$~-- стоимость 
+    ремонтно-восстановительных работ;
+    \item $C_{\text{мат}}$~-- стоимость расходных материалов.
+\end{itemize}
+
+При расчёте стоимости восстановительного ремонта учитываются 
+только повреждения, устранение которых необходимо вследствие 
+наступления страхового случая.
+
+Согласно пункту 12.14.1 рассматриваемых правил страхования, 
+замена повреждённой детали предусматривается, если выполняется 
+хотя бы одно из следующих условий:
+\begin{itemize}
+    \item восстановление детали до пригодного для эксплуатации 
+    состояния невозможно;
+    \item стоимость восстановления детали превышает полную 
+    стоимость её замены.
+\end{itemize}
+
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.15}
+\caption{Соответствие видов повреждений классам датасетов}
+\label{tab:damage_dataset_classes}
+
+\begin{tabular}{|p{0.36\textwidth}|p{0.57\textwidth}|}
+\hline
+\textbf{Вид повреждения} &
+\textbf{Датасеты и исходные классы} \\
+\hline
+
+Локальное повреждение лакокрасочного покрытия &
+VehiDE: \texttt{tray\_son};
+CarDD: \texttt{scratch};
+CPD и \texttt{car dent}: \texttt{Scratch}, \texttt{Paint chip} \\
+\hline
+
+Отслаивание лакокрасочного покрытия &
+CPD и \texttt{car dent}: \texttt{Flaking} \\
+\hline
+
+Коррозия &
+CPD и \texttt{car dent}: \texttt{Corrosion} \\
+\hline
+
+Сквозная коррозия &
+Отдельный класс отсутствует.
+Класс \texttt{Corrosion} в CPD и \texttt{car dent}
+не выделяет сквозную коррозию отдельно. \\
+\hline
+
+Скол стекла &
+Отдельный класс отсутствует. \\
+\hline
+
+Скол фары или фонаря &
+Отдельный класс отсутствует. \\
+\hline
+
+Скол камеры кругового обзора &
+Отдельный класс отсутствует. \\
+\hline
+
+Скол кузовной детали &
+CPD и \texttt{car dent}: \texttt{Paint chip}
+для сколов ЛКП.
+Скол материала самой детали отдельно не выделен. \\
+\hline
+
+Трещина &
+CarDD: \texttt{crack};
+CPD и \texttt{car dent}: \texttt{Cracked} \\
+\hline
+
+Деформация кузовной детали &
+VehiDE: \texttt{mop\_lom};
+CarDD: \texttt{dent};
+CPD и \texttt{car dent}: \texttt{Dent}.
+Перечисленные классы обозначают вмятины. \\
+\hline
+
+Отсутствие детали &
+VehiDE: \texttt{mat\_bo\_phan};
+CPD и \texttt{car dent}: \texttt{Missing part} \\
+\hline
+
+Повреждение шины &
+CarDD: \texttt{tire flat} (спущенная шина). \\
+\hline
+
+Повреждение колёсного диска &
+Отдельный класс отсутствует. \\
+\hline
+
+Термическое повреждение &
+Отдельный класс отсутствует. \\
+\hline
+
+Повреждение элементов салона &
+Отдельный класс отсутствует. \\
+\hline
+\end{tabular}
+
+\par\smallskip
+\footnotesize
+
+\end{table}
+
+\section{Модели класса YOLO}
+
 \end{document}

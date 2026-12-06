@@ -1,0 +1,9 @@
+# Keep the installed CUDA builds of torch and torchvision.
+ultralytics==8.4.226
+nbclient==0.11.0
+nbformat==5.11.1
+ipykernel>=6
+pandas>=2
+PyYAML>=6
+Pillow>=10
+tqdm>=4.66
