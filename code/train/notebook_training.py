@@ -145,7 +145,7 @@ def inspect_model(run_root, model, epochs):
     raise RuntimeError(f"{model}: не удалось прочитать checkpoint. " + "; ".join(failures))
 
 
-def training_plan(run_root, models, epochs, *, initialization="pretrained"):
+def training_plan(run_root, models, epochs, *, initialization="pretrained", weights_root=None):
     labels = {"start": "С нуля: случайные веса" if initialization == "scratch" else "Начать с предобученных весов",
               "resume": "Продолжить checkpoint",
               "evaluate": "Обучение завершено: оценить лучшие веса", "complete": "Готово: пропустить"}
@@ -154,11 +154,13 @@ def training_plan(run_root, models, epochs, *, initialization="pretrained"):
         plan = inspect_model(run_root, model, epochs)
         display_checkpoint = (resolve_best_checkpoint(Path(run_root) / model, epochs)
                               if plan.action in {"evaluate", "complete"} else plan.checkpoint)
+        initial = "YAML: случайная инициализация" if initialization == "scratch" else "COCO pretrained"
+        if weights_root is not None and initialization == "pretrained":
+            initial = str(Path(weights_root) / models[model])
         rows.append({"Модель": model, "Действие": labels[plan.action],
                      "Сохранено эпох": plan.completed_epochs,
                      "Следующая эпоха": plan.completed_epochs + 1 if plan.action in {"start", "resume"} else None,
-                     "Цель": epochs, "Checkpoint": str(display_checkpoint or (
-                         "YAML: случайная инициализация" if initialization == "scratch" else "COCO pretrained")),
+                     "Цель": epochs, "Checkpoint": str(display_checkpoint or initial),
                      "Резервный checkpoint": plan.fallback})
     return pd.DataFrame(rows)
 
@@ -356,11 +358,11 @@ class TrainingProgress:
 
     def val_start(self, validator):
         self.val_batch = 0
-        self.publish("Валидация VehiDE", batches=len(validator.dataloader), force=True)
+        self.publish("Валидация", batches=len(validator.dataloader), force=True)
 
     def val_end_batch(self, validator):
         self.val_batch += 1
-        self.publish("Валидация VehiDE", batch=self.val_batch, batches=len(validator.dataloader))
+        self.publish("Валидация", batch=self.val_batch, batches=len(validator.dataloader))
 
     def fit_end(self, trainer):
         history = read_history(self.run_root / self.model)
@@ -442,7 +444,7 @@ def run_training(run_root, *, data_yaml, weights_root=None, models, classes, epo
                         if model.ckpt:
                             raise RuntimeError("Ожидалась YAML-архитектура без загруженного checkpoint.")
                     else:
-                        print(f"{name}: обучение с предобученных COCO-весов, до {epochs} эпох.", flush=True)
+                        print(f"{name} · начальные веса {weights_root / weight_name} · до {epochs} эпох.", flush=True)
                         model = YOLO(str(weights_root / weight_name), task="detect")
                     progress.attach(model)
                     model.train(
@@ -528,7 +530,7 @@ def run_training(run_root, *, data_yaml, weights_root=None, models, classes, epo
                 gc.collect()
                 torch.cuda.empty_cache()
         write_json(run_root / "trained_weights.json", trained_weights)
-        final = {"status": "completed", "phase": "Все три модели завершены", "model": list(models)[-1],
+        final = {"status": "completed", "phase": "Обучение и валидация завершены", "model": list(models)[-1],
                  "epoch": epochs, "epochs": epochs, "models": list(trained_weights),
                  "comparison": str(summary_path)}
         write_json(run_root / "status.json", final)

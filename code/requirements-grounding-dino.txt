@@ -1,0 +1,8 @@
+# Additional packages for the project's Python 3.11 .venv-yolo environment.
+# Keep the installed CUDA torch and torchvision builds.
+transformers==4.57.3
+huggingface-hub==0.36.2
+tokenizers==0.22.2
+safetensors==0.8.0
+regex==2026.12.19
+pycocotools==2.0.11

@@ -84,6 +84,7 @@ target/
 
 # Jupyter Notebook
 *.ipynb
+!train_*.ipynb
 .ipynb_checkpoints
 
 # IPython
@@ -232,4 +233,14 @@ __marimo__/
 # Local YOLO environment and training artifacts
 /.venv-yolo/
 /weights/
-/runs/
+/runs/**
+!/runs/**/
+!/runs/**/best.pt
+!/runs/**/last.pt
+
+# Local Grounding DINO artifacts and training notebooks
+/code/.dino-packages/
+/code/runs/grounding_dino_base/
+/code/grounding_dino_results/
+/code/yolov10_vs_grounding_dino/
+/code/train/train_grounding_dino_*.ipynb

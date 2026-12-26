@@ -67,8 +67,9 @@ def collect_yolov10_examples(runs, selected, per_class, output_dir, *, max_candi
         weight_paths[run.mode] = weights
         stats_path = run.path / "bootstrap/cache" / f"{model_name}_epoch{epoch:02d}_image_stats.npz"
         stats_by_mode[run.mode] = ImageStats.load(stats_path)
+        stats_metadata = json.loads(stats_path.with_suffix(".json").read_text(encoding="utf-8"))
         configurations[run.mode] = {"epoch": epoch, "weights": str(weights),
-            "weights_sha256": sha256(weights), "stats_sha256": sha256(stats_path),
+            "weights_sha256": stats_metadata["checkpoint_sha256"], "stats_sha256": sha256(stats_path),
             "confidence": float(thresholds[0]), "imgsz": int(run.experiment["imgsz"]),
             "nms_iou": float(run.ci_config["inference"]["iou"]),
             "max_det": int(run.ci_config["inference"]["max_det"])}
@@ -90,6 +91,9 @@ def collect_yolov10_examples(runs, selected, per_class, output_dir, *, max_candi
                         for item in manifest["examples"])):
             return manifest
 
+    missing = [str(path) for path in weight_paths.values() if not path.is_file()]
+    if missing:
+        raise FileNotFoundError("Для обновления примеров нужны веса выбранных эпох:\n" + "\n".join(missing))
     from ultralytics import YOLO
     models = {mode: YOLO(str(weights), task="detect") for mode, weights in weight_paths.items()}
     examples, used_images = [], set()

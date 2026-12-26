@@ -1,0 +1,25 @@
+# Netscape HTTP Cookie File
+# https://curl.haxx.se/rfc/cookie_spec.html
+# This is a generated file! Do not edit.
+
+.auto.ru	TRUE	/	TRUE	1832408112	yandexuid	7764949261797848111
+.auto.ru	TRUE	/	TRUE	1829384112	suid	d5ffe998e86277f5a9f6ff712a5d5b04.5936189bef29daef1e4b0a7b88742838
+.auto.ru	TRUE	/	TRUE	0	_csrf_token	2c517b525015cfe252ff3a8ac604216b8ef79891076d37b6
+.auto.ru	TRUE	/	TRUE	1799057712	autoru_sid	a%3Ag6b28fc2f2t792v4s61fk8b57k425pn4.989f154036908453f6ae432b380d96bb%7C1797848111265.604800.-ZSMIumagn7uL3w0iEriBw.GDEmsFEXgMiKxm4wB0VlnNOZtCv-KJfPmwhTYHu6laM
+.auto.ru	TRUE	/	TRUE	1799057712	autoruuid	g6b28fc2f2t792v4s61fk8b57k425pn4.989f154036908453f6ae432b380d96bb
+.auto.ru	TRUE	/	TRUE	0	from	direct
+.auto.ru	TRUE	/	TRUE	1829384113	layout-config	{"screen_height":1080,"screen_width":1920,"win_width":1920,"win_height":911}
+.auto.ru	TRUE	/	FALSE	1798366886	autoru_crashreport	{%22route_name%22:%22index%22%2C%22app_id%22:%22af-desktop%22%2C%22time_spent%22:%221%22}
+.auto.ru	TRUE	/	FALSE	1797886800	count-visits	1
+.auto.ru	TRUE	/	TRUE	1832408118	__P__wuid	557b59d88b158901d572a0cc3961d685
+.auto.ru	TRUE	/	TRUE	1832408118	stDeIdU	557b59d88b158901d572a0cc3961d685
+.auto.ru	TRUE	/	TRUE	1832408118	vIdUid	37c610a9-ef87-44d5-9d11-563986fbf722
+.auto.ru	TRUE	/	TRUE	1832408118	stLaEvTi	1797848118222
+.auto.ru	TRUE	/	TRUE	1832408118	stSeStTi	1797848118222
+auto.ru	FALSE	/	TRUE	1832408133	Fuuid	7b55eb1a-f514-42fe-9374-cb4d2f1bb014,1797848132
+.auto.ru	TRUE	/	TRUE	1829384134	_ym_uid	1797848134813181900
+.auto.ru	TRUE	/	TRUE	1829384134	_ym_d	1797848134
+.auto.ru	TRUE	/	TRUE	1797920138	_ym_isad	1
+.auto.ru	TRUE	/	TRUE	1800440148	fp	f29fc88aa722a86acf9c7ea8c45c3fbd%7C1797848132638
+.auto.ru	TRUE	/	TRUE	0	from_lifetime	1797848133025
+.auto.ru	TRUE	/	TRUE	1832408151	_yasc	KhjyBK4/lZRNkryyB2fxnT0s5oEhO0huJFzT2n/xjKSS3zxI7hTZ8C07lNwqvIBR9jtE0dZYlvFJ

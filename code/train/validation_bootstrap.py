@@ -30,6 +30,52 @@ def f1_score(precision, recall):
                      out=np.zeros_like(precision), where=(precision + recall) > 0)
 
 
+def weighted_auc(weights, present, confidence):
+    """Weighted positive-negative concordance with half credit for tied scores."""
+    order = np.argsort(confidence, kind="stable")
+    scores = confidence[order]
+    groups = np.r_[0, np.flatnonzero(scores[1:] != scores[:-1]) + 1]
+    positive = present[order]
+    result = np.full(len(weights), np.nan)
+    for start in range(0, len(weights), 64):
+        sl = slice(start, start + 64)
+        w = weights[sl, :][:, order]
+        positives = np.add.reduceat(w * positive, groups, axis=1)
+        negatives = np.add.reduceat(w * ~positive, groups, axis=1)
+        pairs = positives.sum(axis=1) * negatives.sum(axis=1)
+        concordant = (positives * (negatives.cumsum(axis=1) - 0.5 * negatives)).sum(axis=1)
+        np.divide(concordant, pairs, out=result[sl], where=pairs > 0)
+    return result
+
+
+def image_resample_weights(n_images, n_bootstrap, seed):
+    """Include the original sample, then bootstrap draws in canonical image order."""
+    weights = np.ones((n_bootstrap + 1, n_images), dtype=np.int32)
+    rng = np.random.default_rng(seed)
+    for row in weights[1:]:
+        row[:] = np.bincount(rng.integers(0, n_images, size=n_images), minlength=n_images)
+    return weights
+
+
+def roc_auc_by_class(stats, class_ids, weights=None):
+    """Image-presence ROC-AUC from each class's maximum saved confidence per image."""
+    n = len(stats.image_names)
+    if weights is None:
+        weights = np.ones((1, n), dtype=np.int32)
+    else:
+        canonical_rank = np.argsort(np.argsort(stats.image_names, kind="stable"))
+        weights = weights[:, canonical_rank]
+    values = {}
+    for class_id in class_ids:
+        present = np.zeros(n, dtype=bool)
+        present[stats.target_image[stats.target_cls == class_id]] = True
+        confidence = np.zeros(n)
+        mask = stats.pred_cls == class_id
+        np.maximum.at(confidence, stats.pred_image[mask], stats.conf[mask])
+        values[class_id] = weighted_auc(weights, present, confidence)
+    return values
+
+
 def format_ci_annotation(estimate, lower, upper):
     """Show CI endpoint values explicitly labeled upper and lower."""
     return rf"${estimate:.3f}^{{\mathrm{{upper}}\ {upper:.3f}}}_{{\mathrm{{lower}}\ {lower:.3f}}}$"
@@ -75,6 +121,43 @@ def add_f1_intervals(run_root, table):
         f1_lower, f1_upper = np.quantile(f1_samples, [alpha, 1 - alpha])
         rows.append({**template, "metric": "F1", "estimate": float(f1_score(point[0], point[1])),
                      "ci_lower": float(f1_lower), "ci_upper": float(f1_upper)})
+    return pd.concat([base, pd.DataFrame(rows)], ignore_index=True)
+
+
+def add_roc_auc_intervals(run_root, table, *, class_ids, stats_cache=None):
+    """Add macro ROC-AUC using the same validation cohort and bootstrap draws."""
+    bootstrap = Path(run_root) / "bootstrap"
+    cache = bootstrap / "cache"
+    stats_cache = cache if stats_cache is None else Path(stats_cache)
+    config = json.loads((bootstrap / "ci_config.json").read_bytes())
+    images = tuple(sorted(json.loads((bootstrap / "validation_images.json").read_bytes())["images"]))
+    excluded = config.get("excluded_images", [])
+    weights = image_resample_weights(len(images), config["n_bootstrap"], config["seed"])
+    alpha = (1 - config["confidence"]) / 2
+    class_ids = tuple(class_ids)
+    rows = []
+    base = table[table["metric"] != "ROC-AUC"]
+    for row in base[base["metric"] == "precision"].to_dict("records"):
+        tag = "best" if row["checkpoint"] == "best" else f"epoch{int(row['epoch']):02d}"
+        prefix = f"{row['model']}_{tag}"
+        stats_path = stats_cache / f"{prefix}_image_stats.npz"
+        sample_meta = json.loads((cache / f"{prefix}_bootstrap.json").read_bytes())
+        stats_meta = json.loads(stats_path.with_suffix(".json").read_bytes())
+        if (sample_meta["stats_sha256"] != _sha256(stats_path)
+                or stats_meta["data_signature"] != config["data_signature"]
+                or sample_meta.get("excluded_images", []) != excluded
+                or any(sample_meta[key] != row[key] or row[key] != config[key]
+                       for key in ("n_bootstrap", "confidence", "seed"))):
+            raise ValueError(f"ROC-AUC bootstrap metadata does not match: {prefix}")
+        stats = ImageStats.load(stats_path).exclude_images(excluded)
+        if tuple(sorted(stats.image_names.tolist())) != images or row["n_images"] != len(images):
+            raise ValueError(f"ROC-AUC validation images do not match: {prefix}")
+        macro = np.mean(list(roc_auc_by_class(stats, class_ids, weights).values()), axis=0)
+        samples = macro[1:]
+        valid = samples[np.isfinite(samples)]
+        lo, hi = np.quantile(valid, [alpha, 1 - alpha]) if len(valid) else (np.nan, np.nan)
+        rows.append({**row, "metric": "ROC-AUC", "estimate": macro[0],
+                     "ci_lower": lo, "ci_upper": hi, "n_bootstrap": len(valid)})
     return pd.concat([base, pd.DataFrame(rows)], ignore_index=True)
 
 
@@ -125,6 +208,18 @@ class ImageStats:
     def load(cls, path: Path):
         with np.load(path, allow_pickle=False) as values:
             return cls(**{key: values[key] for key in cls.__dataclass_fields__})
+
+    def exclude_images(self, excluded):
+        """Filter whole images and remap their prediction and annotation indices."""
+        keep = ~np.isin(self.image_names, tuple(excluded))
+        if keep.all():
+            return self
+        new_index = keep.cumsum() - 1
+        pred = keep[self.pred_image]
+        target = keep[self.target_image]
+        return ImageStats(self.image_names[keep], self.tp[pred], self.conf[pred],
+                          self.pred_cls[pred], self.target_cls[target],
+                          new_index[self.pred_image[pred]], new_index[self.target_image[target]])
 
     def evaluate(self, image_counts: np.ndarray | None = None) -> np.ndarray:
         """Recompute AP on the resampled multiset; counts repeat complete images."""
@@ -256,22 +351,41 @@ def checkpoint_jobs(run_root, experiment):
 
 
 def compute_run_intervals(run_root, *, data_yaml, n_bootstrap=500, confidence=0.95,
-                          seed=42, device=0, workers=0, cpu_jobs=3):
+                          seed=42, device=0, workers=0, cpu_jobs=3, output_dir=None,
+                          exclude_images=(), from_cache=False, models=None, epoch_weights=None):
     """Evaluate best and per-epoch EMA checkpoints, then run paired image bootstrap.
 
     The returned tables contain one row per model/checkpoint/metric. Existing
-    training artifacts are read only. Only bootstrap/ and its cache are written.
+    training artifacts are read only. Only the output directory and its cache are written.
+    With from_cache, verified predictions from the original bootstrap are reused.
+    epoch_weights can select specific saved epochs for a run with missing checkpoints.
     """
     run_root = Path(run_root).resolve()
     experiment = json.loads((run_root / "experiment.json").read_text(encoding="utf-8"))
+    if models is not None:
+        if not models or not set(models) <= experiment["models"].keys():
+            raise ValueError("Requested models are missing from the experiment")
+        experiment["models"] = {name: experiment["models"][name] for name in models}
     jobs = checkpoint_jobs(run_root, experiment)
-    missing = [str(path) for _, _, _, path in jobs if not path.is_file()]
+    if epoch_weights is not None:
+        available = {(name, epoch) for name, _, epoch, _ in jobs if epoch is not None}
+        if not epoch_weights or not epoch_weights.keys() <= available:
+            raise ValueError("Requested epochs are missing from the training history")
+        jobs = [(name, tag, epoch, Path(epoch_weights.get((name, epoch), weights)))
+                for name, tag, epoch, weights in jobs if epoch is None or (name, epoch) in epoch_weights]
+    missing = [] if from_cache else [str(path) for _, _, _, path in jobs if not path.is_file()]
     if missing:
         raise FileNotFoundError("Missing checkpoints for per-epoch intervals:\n" + "\n".join(missing))
     if n_bootstrap < 100 or not 0 < confidence < 1 or cpu_jobs < 1:
         raise ValueError("Require n_bootstrap >= 100, 0 < confidence < 1, cpu_jobs >= 1")
-    output_dir = run_root / "bootstrap"
-    collector = ValidationCollector(data_yaml, output_dir / "cache",
+    output_dir = run_root / "bootstrap" if output_dir is None else Path(output_dir).resolve()
+    exclude_images = sorted(set(exclude_images))
+    source_cache = run_root / "bootstrap/cache" if from_cache else output_dir / "cache"
+    if from_cache and output_dir == run_root / "bootstrap":
+        raise ValueError("Use a separate output directory when reusing a prediction cache")
+    sample_cache = output_dir / "cache"
+    sample_cache.mkdir(parents=True, exist_ok=True)
+    collector = ValidationCollector(data_yaml, source_cache,
         imgsz=experiment["imgsz"], batch=experiment["batch"], device=device, workers=workers)
     settings = {"method": "image_percentile_bootstrap", "sampling": "with_replacement",
                 "sample_size": "n_validation_images", "confidence": confidence,
@@ -279,6 +393,8 @@ def compute_run_intervals(run_root, *, data_yaml, n_bootstrap=500, confidence=0.
                 "paired_resamples_across_checkpoints": True, "cpu_jobs": cpu_jobs,
                 "data_signature": collector.data_signature, "inference": collector.args,
                 "max_epochs": int(experiment["epochs"])}
+    if exclude_images:
+        settings["excluded_images"] = exclude_images
     _write_json(output_dir / "ci_config.json", settings)
     rows = []
     pending = {}
@@ -332,18 +448,33 @@ def compute_run_intervals(run_root, *, data_yaml, n_bootstrap=500, confidence=0.
                 name, tag, epoch, weights = job
                 cache_tag = f"{name}_{tag}"
                 progress("running", f"validation_{cache_tag}")
-                stats = collector.collect(weights, cache_tag)
+                stats_path = source_cache / f"{cache_tag}_image_stats.npz"
+                if from_cache:
+                    source_meta = json.loads(stats_path.with_suffix(".json").read_bytes())
+                    source_sample = json.loads((source_cache / f"{cache_tag}_bootstrap.json").read_bytes())
+                    stats_sha = _sha256(stats_path)
+                    if (source_sample["stats_sha256"] != stats_sha
+                            or source_meta["data_signature"] != collector.data_signature
+                            or source_meta["args"] != collector.args
+                            or (weights.is_file() and source_meta["checkpoint_sha256"] != _sha256(weights))):
+                        raise ValueError(f"Stale original prediction cache: {cache_tag}")
+                    full_stats = ImageStats.load(stats_path)
+                else:
+                    full_stats = collector.collect(weights, cache_tag)
+                    stats_sha = _sha256(stats_path)
+                stats = full_stats.exclude_images(exclude_images)
                 collected += 1
                 images = tuple(sorted(stats.image_names.tolist()))
                 if expected_images is None:
                     expected_images = images
                 elif expected_images != images:
                     raise ValueError("All checkpoints must use exactly the same validation images")
-                stats_path = collector.output_dir / f"{cache_tag}_image_stats.npz"
-                sample_path = collector.output_dir / f"{cache_tag}_bootstrap.npz"
+                sample_path = sample_cache / f"{cache_tag}_bootstrap.npz"
                 meta_path = sample_path.with_suffix(".json")
-                expected = {"stats_sha256": _sha256(stats_path), "n_bootstrap": n_bootstrap,
+                expected = {"stats_sha256": stats_sha, "n_bootstrap": n_bootstrap,
                             "confidence": confidence, "seed": seed, "schema_version": 1}
+                if exclude_images:
+                    expected["excluded_images"] = exclude_images
                 if sample_path.is_file() and meta_path.is_file() and json.loads(meta_path.read_text(encoding="utf-8")) == expected:
                     with np.load(sample_path, allow_pickle=False) as cached:
                         result = tuple(cached[k] for k in ("point", "lower", "upper", "samples"))

@@ -1,0 +1,40 @@
+{
+  "version": "8.4.226",
+  "classes": [
+    "mat_bo_phan",
+    "rach",
+    "mop_lom",
+    "tray_son",
+    "vo_kinh",
+    "thung",
+    "be_den"
+  ],
+  "imgsz": 640,
+  "end2end": false,
+  "parameters": 8071770,
+  "weights": "runs/vehide_baseline/20261203_215455_UTC/YOLOv10s/weights/best.pt",
+  "sha256": "7b5c0ced62fd552168bd4aa935459180dda8c5fa0fbce68adee29ad3caa5f053",
+  "gpu": "NVIDIA GeForce RTX 5060 Ti",
+  "torch": "2.13.0+cu132",
+  "batch": 1,
+  "test_sha256": "d80af16fb05b473cba5e72680a88219a8508784156ef4fffe2936cfabb4c5344",
+  "val_sha256": "7e85a0ddd1763e89f55ce893809729b1fab03c3b4fc09d0a17b7cc7428f09027",
+  "val": {
+    "count": 2322,
+    "mean_ms": 17.138696598099838,
+    "median_ms": 16.929399978835136,
+    "p95_ms": 24.1698500001803,
+    "fps": 58.34749417939225,
+    "peak_allocated_MiB": 94.4580078125,
+    "predictions_sha256": "9dd8fbd5ddcfb79f308dbd00ef38d734d48c26a11e37e30300824adb27444c09"
+  },
+  "test": {
+    "count": 466,
+    "mean_ms": 14.274019746098851,
+    "median_ms": 12.820800009649247,
+    "p95_ms": 19.36427500913851,
+    "fps": 70.05735019200209,
+    "peak_allocated_MiB": 102.1806640625,
+    "predictions_sha256": "f2e64a5502975ebc2dd2decceb601c14d41cc45968e85f2f67a09a04064cfb3f"
+  }
+}

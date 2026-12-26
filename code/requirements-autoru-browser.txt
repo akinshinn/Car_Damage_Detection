@@ -1,0 +1,2 @@
+-r requirements-autoru.txt
+playwright>=1.45,<2

@@ -1,0 +1,35 @@
+{
+  "version": "4.57.3",
+  "classes": [
+    "mop_lom",
+    "tray_son",
+    "rach"
+  ],
+  "caption": "dent in a body panel with an inward depression or crease that distorts reflections. scratch in automotive paint visible as a thin line or a cluster of parallel scuff marks. tear in a car panel or bumper with jagged edges pulled apart along a split.",
+  "best_epoch": 8,
+  "resize": [
+    512,
+    640
+  ],
+  "parameters": 232313216,
+  "weights": "code/runs/grounding_dino_base/vehide_3classes_8epochs_seed42_detailed/best/model.safetensors",
+  "sha256": "eaaa0283afa117354add8cdee20803667e51597de01c47150a013a8b06dc19e2",
+  "gpu": "NVIDIA GeForce RTX 5060 Ti",
+  "torch": "2.13.0+cu132",
+  "batch": 1,
+  "test_sha256": "d80af16fb05b473cba5e72680a88219a8508784156ef4fffe2936cfabb4c5344",
+  "val_sha256": "7e85a0ddd1763e89f55ce893809729b1fab03c3b4fc09d0a17b7cc7428f09027",
+  "test": {
+    "count": 466,
+    "mean_ms": 150.6839120192723,
+    "median_ms": 152.19565000734292,
+    "p95_ms": 169.57992500101682,
+    "fps": 6.63640853624839,
+    "peak_allocated_MiB": 1361.48681640625,
+    "predictions_sha256": "5dba490c4d068019ad373457d48a1036b3e5a26197419440fbb941a1fc6b0ee2"
+  },
+  "val": {
+    "saved_best": true,
+    "predictions_sha256": "8de0334a418fa9fcd63315805cba4901cff432a3f8d166aecadc05bac1205089"
+  }
+}

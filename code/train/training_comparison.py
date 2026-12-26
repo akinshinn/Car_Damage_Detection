@@ -10,14 +10,18 @@ import numpy as np
 import pandas as pd
 import yaml
 
-from validation_bootstrap import METRICS, F1_DEFINITION, ImageStats, add_f1_intervals, f1_score, format_ci_annotation
+from validation_bootstrap import (
+    METRICS, F1_DEFINITION, ImageStats, add_f1_intervals, add_roc_auc_intervals,
+    f1_score, format_ci_annotation, image_resample_weights, roc_auc_by_class,
+)
 
 
 MODELS = ("YOLOv8s", "YOLOv9s", "YOLOv10s")
 LABELS = {"transfer": "Transfer learning", "scratch": "С нуля"}
 COLORS = {"transfer": "#2563eb", "scratch": "#e87924"}
 HISTORY_METRICS = {metric: f"metrics/{metric}(B)" for metric in METRICS}
-PLOT_METRICS = ("mAP50", "mAP50-95", "precision", "recall", "F1")
+ROC_AUC = "ROC-AUC"
+PLOT_METRICS = ("mAP50", "mAP50-95", "precision", "recall", "F1", ROC_AUC)
 # Russian meanings follow the damage class table in report/report.tex.
 CLASS_DESCRIPTIONS_RU = {
     "mat_bo_phan": "Отсутствующая деталь автомобиля",
@@ -65,10 +69,10 @@ class SavedRun:
 
     @property
     def metrics(self):
-        return (*METRICS, "F1") if "F1" in set(self.epoch_ci["metric"]) else METRICS
+        return (*METRICS, *(m for m in ("F1", ROC_AUC) if m in set(self.epoch_ci["metric"])))
 
 
-def load_run(path, mode, *, max_epochs=60, include_f1=False):
+def load_run(path, mode, *, max_epochs=60, include_f1=False, include_roc_auc=False):
     """Load the named experiment, keeping the raw files untouched."""
     path = Path(path).resolve()
     if mode not in LABELS or int(max_epochs) < 1:
@@ -113,10 +117,14 @@ def load_run(path, mode, *, max_epochs=60, include_f1=False):
     if include_f1:
         epoch_ci = add_f1_intervals(path, epoch_ci)
         best_ci = add_f1_intervals(path, best_ci)
-    return SavedRun(path, mode, cap, experiment, pd.read_csv(path / "comparison.csv"),
-                    histories, raw_epochs, epoch_ci, best_ci,
-                    read_json(path / "bootstrap/ci_config.json"), images, model_args,
-                    data["names"], read_json(path / "loader_report.json"))
+    run = SavedRun(path, mode, cap, experiment, pd.read_csv(path / "comparison.csv"),
+                   histories, raw_epochs, epoch_ci, best_ci,
+                   read_json(path / "bootstrap/ci_config.json"), images, model_args,
+                   data["names"], read_json(path / "loader_report.json"))
+    if include_roc_auc:
+        run.epoch_ci = _add_roc_auc_intervals(run, run.epoch_ci)
+        run.best_ci = _add_roc_auc_intervals(run, run.best_ci)
+    return run
 
 
 def validate_comparison(transfer, scratch):
@@ -230,6 +238,10 @@ def completed_run_metrics(runs):
             values = {metric: row[metric] for metric in METRICS}
             if "F1" in run.metrics:
                 values["F1"] = float(f1_score(row["precision"], row["recall"]))
+            if ROC_AUC in run.metrics:
+                values[ROC_AUC] = run.best_ci.loc[
+                    (run.best_ci["model"] == row["model"]) & (run.best_ci["metric"] == ROC_AUC),
+                    "estimate"].item()
             rows.append({"method": run.label, "model": row["model"],
                          "epochs_completed": int(row["epochs_completed"]),
                          **values,
@@ -252,7 +264,7 @@ def _cached_samples(run, model, epoch):
         raise ValueError(f"Изменились сохранённые предсказания: {tag}")
     inference_metadata = read_json(stats_path.with_suffix(".json"))
     weights = run.path / model / "weights" / f"epoch{epoch - 1}.pt"
-    if inference_metadata["checkpoint_sha256"] != sha256(weights):
+    if weights.exists() and inference_metadata["checkpoint_sha256"] != sha256(weights):
         raise ValueError(f"Кэш относится к другим весам: {tag}")
     if inference_metadata["data_signature"] != run.ci_config["data_signature"]:
         raise ValueError(f"Кэш относится к другой валидации: {tag}")
@@ -267,18 +279,30 @@ def _cached_samples(run, model, epoch):
     return point, samples
 
 
+def _class_names(run):
+    return ({int(key): value for key, value in run.classes.items()}
+            if isinstance(run.classes, dict) else dict(enumerate(run.classes)))
+
+
+def _resample_weights(run):
+    return image_resample_weights(len(run.images), run.ci_config["n_bootstrap"], run.ci_config["seed"])
+
+
+def _add_roc_auc_intervals(run, table):
+    return add_roc_auc_intervals(run.path, table, class_ids=_class_names(run))
+
+
 def per_class_metrics(runs, selected):
     """Recompute class metrics for the same selected checkpoints from saved detections.
 
     P/R/F1 share the validator's confidence threshold selected over all classes.
-    AP50 and AP50-95 use the full class PR curves. Unlabelled classes remain NaN.
+    AP50 and AP50-95 use the full class PR curves. ROC-AUC uses image presence.
     """
     from ultralytics.utils.metrics import ap_per_class, smooth
 
     rows = []
     for run in runs:
-        names = ({int(key): value for key, value in run.classes.items()}
-                 if isinstance(run.classes, dict) else dict(enumerate(run.classes)))
+        names = _class_names(run)
         for model in MODELS:
             chosen = selected[(selected["mode"] == run.mode) & (selected["model"] == model)]
             epochs = chosen["selected_epoch"].unique()
@@ -300,6 +324,11 @@ def per_class_metrics(runs, selected):
             threshold_index = int(smooth(result[9].mean(axis=0), 0.1).argmax())
             threshold = float(result[10][threshold_index])
             positions = {int(class_id): index for index, class_id in enumerate(class_ids)}
+            auc = roc_auc_by_class(stats, names)
+            if ROC_AUC in set(chosen["metric"]):
+                np.testing.assert_allclose(np.mean(list(auc.values())),
+                                           chosen.loc[chosen["metric"] == ROC_AUC, "estimate"].item(),
+                                           atol=1e-12, rtol=0)
             for class_id, name in sorted(names.items()):
                 target_mask = stats.target_cls == class_id
                 index = positions.get(class_id)
@@ -312,7 +341,8 @@ def per_class_metrics(runs, selected):
                              "class_id": class_id, "class_name": name,
                              "class_description_ru": CLASS_DESCRIPTIONS_RU.get(name, ""),
                              "n_images": int(np.unique(stats.target_image[target_mask]).size),
-                             "n_objects": int(target_mask.sum()), **values})
+                             "n_objects": int(target_mask.sum()), ROC_AUC: float(auc[class_id][0]),
+                             **values})
     return pd.DataFrame(rows)
 
 
@@ -329,7 +359,7 @@ def paired_differences(transfer, scratch, selected):
             raise ValueError("Не подтверждён единый порядок bootstrap-выборок")
     confidence = transfer.ci_config["confidence"]
     alpha = (1 - confidence) / 2
-    metrics = (*METRICS, "F1") if "F1" in set(selected["metric"]) else METRICS
+    metrics = (*METRICS, *(m for m in ("F1", ROC_AUC) if m in set(selected["metric"])))
     rows = []
     for model in MODELS:
         values = []
@@ -342,16 +372,23 @@ def paired_differences(transfer, scratch, selected):
             if "F1" in metrics:
                 point = np.append(point, f1_score(point[0], point[1]))
                 samples = np.column_stack((samples, f1_score(samples[:, 0], samples[:, 1])))
+            if ROC_AUC in metrics:
+                epoch = int(epochs[0])
+                path = run.path / "bootstrap/cache" / f"{model}_epoch{epoch:02d}_image_stats.npz"
+                roc = roc_auc_by_class(ImageStats.load(path), _class_names(run), _resample_weights(run))
+                macro = np.mean(list(roc.values()), axis=0)
+                point = np.append(point, macro[0])
+                samples = np.column_stack((samples, macro[1:]))
             estimates = chosen.set_index("metric").loc[list(metrics), "estimate"].to_numpy()
             np.testing.assert_allclose(point, estimates, atol=1e-12, rtol=0)
             values.append((point, samples))
         point = values[0][0] - values[1][0]
         samples = values[0][1] - values[1][1]
-        lower, upper = np.quantile(samples, [alpha, 1 - alpha], axis=0)
+        lower, upper = np.nanquantile(samples, [alpha, 1 - alpha], axis=0)
         for index, metric in enumerate(metrics):
             rows.append({"model": model, "metric": metric, "difference": point[index],
                          "ci_lower": lower[index], "ci_upper": upper[index],
-                         "confidence": confidence, "n_bootstrap": len(samples)})
+                         "confidence": confidence, "n_bootstrap": np.isfinite(samples[:, index]).sum()})
     return pd.DataFrame(rows)
 
 
@@ -395,7 +432,7 @@ def plot_metric_curves(runs, *, max_epochs, budget, metrics=None):
     import matplotlib.pyplot as plt
 
     if metrics is None:
-        metrics = ("mAP50", "mAP50-95", "F1") if all("F1" in run.metrics for run in runs) else ("mAP50", "mAP50-95")
+        metrics = ("mAP50", "mAP50-95", *(m for m in ("F1", ROC_AUC) if all(m in r.metrics for r in runs)))
     fig, axes = plt.subplots(len(metrics), 3, figsize=(16, 3.8 * len(metrics)), squeeze=False,
                              sharex=True, sharey="row", layout="constrained")
     for row, metric in enumerate(metrics):
@@ -416,7 +453,7 @@ def plot_metric_curves(runs, *, max_epochs, budget, metrics=None):
             ax.grid(alpha=0.2)
     axes[0, 0].legend()
     level = float(runs[0].ci_config["confidence"])
-    fig.suptitle(f"Валидация VehiDE · полосы — поточечные {level:.0%} ДИ · пунктир — общий бюджет", fontsize=13)
+    fig.suptitle(f"Валидация, полосы — поточечные {level:.0%} ДИ", fontsize=13)
     return fig
 
 

@@ -1,0 +1,39 @@
+{
+  "version": "4.57.3",
+  "classes": [
+    "mat_bo_phan",
+    "rach",
+    "mop_lom",
+    "tray_son",
+    "vo_kinh",
+    "thung",
+    "be_den"
+  ],
+  "caption": "missing car part. tear. dent. scratch. shattered glass. hole. broken headlight or taillight.",
+  "best_epoch": 5,
+  "resize": [
+    512,
+    640
+  ],
+  "parameters": 232313216,
+  "weights": "code/runs/grounding_dino_base/vehide_base_seed42/best/model.safetensors",
+  "sha256": "bd3665b5102dfbf1d5ef769207fcfa25105ab5d3731001a5bdc97951cdb0e6df",
+  "gpu": "NVIDIA GeForce RTX 5060 Ti",
+  "torch": "2.13.0+cu132",
+  "batch": 1,
+  "test_sha256": "d80af16fb05b473cba5e72680a88219a8508784156ef4fffe2936cfabb4c5344",
+  "val_sha256": "7e85a0ddd1763e89f55ce893809729b1fab03c3b4fc09d0a17b7cc7428f09027",
+  "test": {
+    "count": 466,
+    "mean_ms": 149.0962920601024,
+    "median_ms": 150.05970001220703,
+    "p95_ms": 168.22617498110048,
+    "fps": 6.7070749123451625,
+    "peak_allocated_MiB": 1349.98876953125,
+    "predictions_sha256": "42d19f1025924704d7722909ffb4995685a75288d4ce1718f1d8620195425e12"
+  },
+  "val": {
+    "saved_best": true,
+    "predictions_sha256": "8c48770f4a158db65c75b94d6b04356a3fff9d7e6290cbec3a7eeb56047783e5"
+  }
+}
